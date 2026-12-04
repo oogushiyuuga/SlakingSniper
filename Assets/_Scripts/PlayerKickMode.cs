@@ -77,7 +77,7 @@ public class PlayerKickMode : MonoBehaviour
         controller.Move(velocity * Time.deltaTime);
     }
 
-    bool IsNearKickMark()
+    public bool IsNearKickMark()
     {
         if (kickMark == null)
             return false;
@@ -133,31 +133,5 @@ public class PlayerKickMode : MonoBehaviour
 #else
         return Input.GetKeyDown(KeyCode.E);
 #endif
-    }
-
-    void OnGUI()
-    {
-        string message;
-
-        if (IsKickReady)
-        {
-            message =
-                "Hold Left Click: Charge\n" +
-                "Release: Kick   /   E: Leave";
-        }
-        else if (IsNearKickMark())
-        {
-            message = "Press E to prepare a kick";
-        }
-        else
-        {
-            return;
-        }
-
-        GameHud.CenteredBox(
-            Screen.height - 126f,
-            520f,
-            66f,
-            message);
     }
 }

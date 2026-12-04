@@ -62,38 +62,4 @@ public class PauseManager : MonoBehaviour
         if (IsPaused)
             ResumeGame();
     }
-
-    void OnGUI()
-    {
-        if (!IsPaused)
-            return;
-
-        int previousDepth = GUI.depth;
-        Color previousColor = GUI.color;
-
-        // 既存のUIより手前に描く。
-        GUI.depth = -1000;
-
-        GUI.color = new Color(0f, 0f, 0f, 0.8f);
-        GUI.DrawTexture(
-            new Rect(0f, 0f, Screen.width, Screen.height),
-            Texture2D.whiteTexture);
-
-        GUI.color = Color.white;
-
-        GameHud.CenteredBox(
-            Screen.height / 2f - 130f,
-            600f,
-            260f,
-            "PAUSED\n\n" +
-            "WASD: Move\n" +
-            "E near the kick mark: Get ready / Leave\n" +
-            "Mouse: Aim\n" +
-            "Hold Left Click: Charge / Release: Kick\n\n" +
-            "Press Esc to resume",
-            24);
-
-        GUI.color = previousColor;
-        GUI.depth = previousDepth;
-    }
 }

@@ -88,6 +88,29 @@ public class ScoreManager : MonoBehaviour
             0f,
             roundSeconds));
 
+    public int CurrentRound => currentRound;
+    public int TotalRounds => totalRounds;
+    public int CurrentScore => score;
+    public int CansDown => cansDown;
+    public int ActiveCanCount => activeCanCount;
+    public bool IsMatchFinished => matchFinished;
+    public int HighScore => highScore;
+    public bool IsNewRecord => isNewRecord;
+    public int PerfectBonus => perfectBonus;
+
+    public int CountdownRemaining
+    {
+        get
+        {
+            if (!HasStarted || matchFinished)
+                return 0;
+
+            return Mathf.Max(
+                0,
+                Mathf.CeilToInt(roundStartTime - Time.time));
+        }
+    }
+
     // RowCountsは下段からの本数。
     // RedIndicesは下段から順に数えた、赤い缶の番号。
     class CanLayout
@@ -430,71 +453,10 @@ public class ScoreManager : MonoBehaviour
 #endif
     }
 
-    // 画面表示
-
     void OnGUI()
     {
         if (!HasStarted)
-        {
-            GameHud.CenteredBox(
-                Screen.height / 2f - 160f,
-                600f,
-                320f,
-                "KICKING SNIPER\n" +
-                $"BEST SCORE {highScore}\n\n" +
-                "WASD: Move   /   E near the kick mark: Get ready\n" +
-                "Mouse: Aim   /   Hold Left Click: Charge\n" +
-                "Release Left Click: Kick\n\n" +
-                "Press Enter to start");
-
             return;
-        }
-
-        GameHud.Box(
-            new Rect(16f, 16f, 230f, 100f),
-            $"ROUND {currentRound}/{totalRounds}\n" +
-            $"SCORE {score}\n" +
-            $"CANS DOWN {cansDown}/{activeCanCount}");
-
-        if (IsPerfectCelebrating)
-        {
-            GameHud.CenteredBox(
-                20f,
-                280f,
-                52f,
-                $"PERFECT! +{perfectBonus}",
-                30);
-        }
-
-        if (matchFinished)
-        {
-            string recordMessage = isNewRecord
-                ? "NEW RECORD!\n"
-                : "";
-
-            GameHud.CenteredBox(
-                Screen.height / 2f - 100f,
-                400f,
-                200f,
-                recordMessage +
-                "ROUND FINISHED\n" +
-                $"FINAL SCORE {score}\n" +
-                $"BEST SCORE {highScore}\n" +
-                "Press R to retry",
-                26);
-        }
-        else if (Time.time < roundStartTime)
-        {
-            int secondsLeft =
-                Mathf.CeilToInt(roundStartTime - Time.time);
-
-            GameHud.CenteredBox(
-                76f,
-                260f,
-                86f,
-                $"ROUND {currentRound}\n{secondsLeft}",
-                28);
-        }
 
         DrawPointPopup();
     }

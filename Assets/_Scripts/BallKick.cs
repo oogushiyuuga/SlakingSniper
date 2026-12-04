@@ -14,7 +14,7 @@ public class BallKick : MonoBehaviour
     [Header("参照")]
     [SerializeField] PlayerKickMode player;
     [SerializeField] Camera aimCamera;
-    [SerializeField] Transform rightLegPivot;
+    [SerializeField] PlayerAnimation playerAnimation;
     [SerializeField] ScoreManager scoreManager;
     [SerializeField] LineRenderer aimTrajectory;
 
@@ -26,12 +26,6 @@ public class BallKick : MonoBehaviour
     [SerializeField, Min(0.5f)] float reloadSeconds = 2.5f;
     [SerializeField, Min(1)] int ballsPerRound = 3;
 
-    [Header("足のアニメーション")]
-    [SerializeField] float windupAngle = 35f;
-    [SerializeField] float contactAngle = -50f;
-    [SerializeField, Min(0.01f)] float swingSeconds = 0.15f;
-    [SerializeField, Min(0.01f)] float returnSeconds = 0.3f;
-
     [Header("効果音")]
     [SerializeField] AudioSource soundSource;
     [SerializeField] AudioClip kickSound;
@@ -41,7 +35,6 @@ public class BallKick : MonoBehaviour
 
     Vector3 spawnPosition;
     Quaternion spawnRotation;
-    Quaternion legRestRotation;
 
     int ballsRemaining;
 
@@ -56,6 +49,15 @@ public class BallKick : MonoBehaviour
     float chargeStartTime;
     float charge;
 
+    public bool IsCharging => isCharging;
+    public float ChargeAmount => charge;
+
+    public int BallsRemaining => ballsRemaining;
+    public bool IsCheckingScore =>
+    ShouldEndRound()
+    && !matchFinished
+    && (scoreManager == null || !scoreManager.IsPerfect);
+
     void Awake()
     {
         ball = GetComponent<Rigidbody>();
@@ -63,9 +65,6 @@ public class BallKick : MonoBehaviour
         spawnPosition = ball.position;
         spawnRotation = ball.rotation;
         ballsRemaining = ballsPerRound;
-
-        if (rightLegPivot != null)
-            legRestRotation = rightLegPivot.localRotation;
 
         if (soundSource == null)
             soundSource = GetComponent<AudioSource>();
@@ -195,15 +194,15 @@ public class BallKick : MonoBehaviour
         charge = Mathf.Clamp01(
             (Time.time - chargeStartTime) / chargeSeconds);
 
-        float legAngle =
-            Mathf.SmoothStep(0f, windupAngle, charge);
-
-        SetLegAngle(legAngle);
+        playerAnimation.ShowChargePose(charge);
 
         if (!KickReleased())
             return;
 
         float power = charge;
+
+        float startProgress =
+            playerAnimation.GetChargeProgress(charge);
 
         isCharging = false;
         charge = 0f;
@@ -211,11 +210,11 @@ public class BallKick : MonoBehaviour
         if (TryGetAimPoint(out Vector3 aimPoint))
         {
             StartCoroutine(
-                AnimateKick(legAngle, aimPoint, power));
+                AnimateKick(startProgress, aimPoint, power));
         }
         else
         {
-            SetLegAngle(0f);
+            playerAnimation.ReturnToIdle();
         }
     }
 
@@ -223,85 +222,105 @@ public class BallKick : MonoBehaviour
     {
         isCharging = false;
         charge = 0f;
-        SetLegAngle(0f);
+
+        if (playerAnimation != null)
+            playerAnimation.ReturnToIdle();
     }
 
-    // 足の動きと発射
-
     IEnumerator AnimateKick(
-    float startAngle,
+    float startProgress,
     Vector3 aimPoint,
     float power)
     {
         isKicking = true;
         player.SetKickAnimationPlaying(true);
 
-        // 引いた位置からボールへ足を振り出す。
-        for (float elapsed = 0f;
-             elapsed < swingSeconds;
-             elapsed += Time.deltaTime)
+        float contactProgress =
+            playerAnimation.ContactProgress;
+
+        float duration =
+            playerAnimation.KickDuration;
+
+        // 構えた位置から、足がボールに当たる位置まで進める。
+        float swingDuration =
+            duration * (contactProgress - startProgress);
+
+        float elapsed = 0f;
+
+        while (elapsed < swingDuration)
         {
-            while (PauseManager.IsPaused)
+            if (PauseManager.IsPaused)
+            {
                 yield return null;
+                continue;
+            }
 
             if (!CanKickNow())
-                break;
-
-            float angle = Mathf.SmoothStep(
-                startAngle,
-                contactAngle,
-                elapsed / swingSeconds);
-
-            SetLegAngle(angle);
-            yield return null;
-        }
-
-        while (PauseManager.IsPaused)
-            yield return null;
-
-        if (CanKickNow())
-        {
-            SetLegAngle(contactAngle);
-            Launch(aimPoint, power);
-
-            yield return null;
-
-            // ボールを蹴った後、足を元の位置へ戻す。
-            for (float elapsed = 0f;
-                 elapsed < returnSeconds;
-                 elapsed += Time.deltaTime)
             {
-                while (PauseManager.IsPaused)
-                    yield return null;
-
-                float angle = Mathf.SmoothStep(
-                    contactAngle,
-                    0f,
-                    elapsed / returnSeconds);
-
-                SetLegAngle(angle);
-                yield return null;
+                FinishKickAnimation();
+                yield break;
             }
+
+            float progress = Mathf.Lerp(
+                startProgress,
+                contactProgress,
+                elapsed / swingDuration);
+
+            playerAnimation.ShowKickPose(progress);
+
+            elapsed += Time.deltaTime;
+            yield return null;
         }
 
         while (PauseManager.IsPaused)
             yield return null;
 
-        SetLegAngle(0f);
+        if (!CanKickNow())
+        {
+            FinishKickAnimation();
+            yield break;
+        }
+
+        // 足が当たる姿勢に合わせて発射する。
+        playerAnimation.ShowKickPose(contactProgress);
+        Launch(aimPoint, power);
+
+        // 蹴った後の動作を最後まで進める。
+        float recoveryDuration =
+            duration * (1f - contactProgress);
+
+        elapsed = 0f;
+
+        while (elapsed < recoveryDuration)
+        {
+            if (PauseManager.IsPaused)
+            {
+                yield return null;
+                continue;
+            }
+
+            float progress = Mathf.Lerp(
+                contactProgress,
+                1f,
+                elapsed / recoveryDuration);
+
+            playerAnimation.ShowKickPose(progress);
+
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        FinishKickAnimation();
+    }
+
+    void FinishKickAnimation()
+    {
+        playerAnimation.ReturnToIdle();
 
         isKicking = false;
 
         if (player != null)
             player.SetKickAnimationPlaying(false);
-    }
-
-    void SetLegAngle(float angle)
-    {
-        if (rightLegPivot == null)
-            return;
-
-        rightLegPivot.localRotation =
-            legRestRotation * Quaternion.Euler(angle, 0f, 0f);
     }
 
     Vector3 GetLaunchVelocity(
@@ -506,44 +525,5 @@ public class BallKick : MonoBehaviour
 
         if (aimTrajectory != null)
             aimTrajectory.enabled = false;
-    }
-
-    // 画面表示
-
-    void OnGUI()
-    {
-        if (scoreManager != null && !scoreManager.HasStarted)
-            return;
-
-        GameHud.Box(
-            new Rect(16f, 124f, 230f, 44f),
-            $"BALLS LEFT {ballsRemaining}");
-
-        if (scoreManager != null && !matchFinished)
-        {
-            GameHud.Box(
-                new Rect(16f, 176f, 230f, 44f),
-                $"TIME LEFT {scoreManager.SecondsRemaining}");
-        }
-
-        if (isCharging)
-        {
-            int percent =
-                Mathf.RoundToInt(charge * 100f);
-
-            GameHud.Box(
-                new Rect(16f, Screen.height - 68f, 190f, 48f),
-                $"POWER {percent}%");
-        }
-
-        if (roundEnding && !matchFinished
-            && (scoreManager == null || !scoreManager.IsPerfect))
-        {
-            GameHud.CenteredBox(
-                76f,
-                280f,
-                48f,
-                "CHECKING SCORE...");
-        }
     }
 }
